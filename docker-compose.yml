@@ -1,0 +1,239 @@
+version: '3.9'
+
+services:
+  # ==============================
+  # CONSUL
+  # ==============================
+  consul:
+    image: hashicorp/consul:1.16
+    container_name: consul
+    command: agent -server -bootstrap -ui -client=0.0.0.0
+    ports:
+      - '8500:8500'
+    networks:
+      - hotelnet
+    healthcheck:
+      test:
+        ['CMD', 'wget', '--spider', 'http://localhost:8500/v1/status/leader']
+      interval: 10s
+      retries: 20
+
+  # ==============================
+  # AUTH SERVICE
+  # ==============================
+  auth-service:
+    build: ./apps/auth-service
+    container_name: auth-service
+    image: hotel-platform/auth-service
+    environment:
+      - CONSUL_HOST=consul
+      - CONSUL_PORT=8500
+      - SERVICE_NAME=auth-service
+      - SERVICE_PORT=3000
+    depends_on:
+      - user-service
+      - consul
+    networks:
+      - hotelnet
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -f http://localhost:3000/health || exit 1']
+      interval: 10s
+      retries: 20
+
+  # ==============================
+  # USER SERVICE
+  # ==============================
+  user-service:
+    build: ./apps/user-service
+    container_name: user-service
+    image: hotel-platform/user-service
+    environment:
+      - CONSUL_HOST=consul
+      - CONSUL_PORT=8500
+      - SERVICE_NAME=user-service
+      - SERVICE_PORT=3001
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASS=postgres
+      - DB_NAME=hoteldb
+    depends_on:
+      - db
+      - consul
+    networks:
+      - hotelnet
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -f http://localhost:3001/health || exit 1']
+      interval: 10s
+      retries: 20
+
+  # ==============================
+  # HOTEL SERVICE
+  # ==============================
+  hotel-service:
+    build: ./apps/hotel-service
+    container_name: hotel-service
+    image: hotel-platform/hotel-service
+    environment:
+      - CONSUL_HOST=consul
+      - CONSUL_PORT=8500
+      - SERVICE_NAME=hotel-service
+      - SERVICE_PORT=3002
+      - KAFKA_BROKER=kafka:9092
+    depends_on:
+      - kafka
+      - consul
+    networks:
+      - hotelnet
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -f http://localhost:3002/health || exit 1']
+      interval: 10s
+      retries: 20
+
+  # ==============================
+  # RESERVATION SERVICE
+  # ==============================
+  reservation-service:
+    build: ./apps/reservation-service
+    container_name: reservation-service
+    image: hotel-platform/reservation-service
+    environment:
+      - CONSUL_HOST=consul
+      - CONSUL_PORT=8500
+      - SERVICE_NAME=reservation-service
+      - SERVICE_PORT=3003
+      - KAFKA_BROKER=kafka:9092
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASS=postgres
+      - DB_NAME=hoteldb
+    depends_on:
+      - kafka
+      - redis
+      - db
+      - consul
+    networks:
+      - hotelnet
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -f http://localhost:3003/health || exit 1']
+      interval: 10s
+      retries: 20
+
+  # ==============================
+  # NOTIFICATION SERVICE
+  # ==============================
+  notification-service:
+    build: ./apps/notification-service
+    container_name: notification-service
+    image: hotel-platform/notification-service
+    environment:
+      - CONSUL_HOST=consul
+      - CONSUL_PORT=8500
+      - SERVICE_NAME=notification-service
+      - SERVICE_PORT=3004
+      - KAFKA_BROKER=kafka:9092
+    depends_on:
+      - kafka
+      - consul
+    networks:
+      - hotelnet
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -f http://localhost:3004/health || exit 1']
+      interval: 10s
+      retries: 20
+
+  # ==============================
+  # API GATEWAY
+  # ==============================
+  api-gateway:
+    build: ./apps/api-gateway
+    container_name: api-gateway
+    image: hotel-platform/api-gateway
+    ports:
+      - '8080:3000'
+    environment:
+      - CONSUL_HOST=consul
+      - CONSUL_PORT=8500
+      - SERVICE_NAME=api-gateway
+      - SERVICE_PORT=3000
+    depends_on:
+      - auth-service
+      - user-service
+      - hotel-service
+      - reservation-service
+      - notification-service
+      - consul
+    networks:
+      - hotelnet
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -f http://localhost:3000/health || exit 1']
+      interval: 10s
+      retries: 20
+
+  # ==============================
+  # DATABASE
+  # ==============================
+  db:
+    image: postgres:15
+    container_name: db
+    environment:
+      POSTGRES_DB: hoteldb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    networks:
+      - hotelnet
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      retries: 20
+
+  # ==============================
+  # REDIS
+  # ==============================
+  redis:
+    image: redis:7
+    container_name: redis
+    networks:
+      - hotelnet
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      retries: 20
+
+  # ==============================
+  # ZOOKEEPER & KAFKA
+  # ==============================
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.1
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+    networks:
+      - hotelnet
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.1
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+      KAFKA_LOG_CLEANER_ENABLE: 'true'
+      KAFKA_LOG_CLEANER_MIN_COMPACTION_LAG_MS: 0
+      KAFKA_LOG_RETENTION_MS: -1
+      KAFKA_LOG_CLEANUP_POLICY: compact
+    depends_on:
+      - zookeeper
+    networks:
+      - hotelnet
+    healthcheck:
+      test: ['CMD', 'kafka-topics', '--bootstrap-server=kafka:9092', '--list']
+      interval: 10s
+      retries: 20
+
+networks:
+  hotelnet:
+    driver: bridge
