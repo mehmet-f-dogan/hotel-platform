@@ -22,7 +22,7 @@ services:
   # AUTH SERVICE
   # ==============================
   auth-service:
-    build: ./apps/auth-service
+    build: ./auth-service
     container_name: auth-service
     image: hotel-platform/auth-service
     environment:
@@ -44,7 +44,7 @@ services:
   # USER SERVICE
   # ==============================
   user-service:
-    build: ./apps/user-service
+    build: ./user-service
     container_name: user-service
     image: hotel-platform/user-service
     environment:
@@ -71,7 +71,7 @@ services:
   # HOTEL SERVICE
   # ==============================
   hotel-service:
-    build: ./apps/hotel-service
+    build: ./hotel-service
     container_name: hotel-service
     image: hotel-platform/hotel-service
     environment:
@@ -94,7 +94,7 @@ services:
   # RESERVATION SERVICE
   # ==============================
   reservation-service:
-    build: ./apps/reservation-service
+    build: ./reservation-service
     container_name: reservation-service
     image: hotel-platform/reservation-service
     environment:
@@ -126,7 +126,7 @@ services:
   # NOTIFICATION SERVICE
   # ==============================
   notification-service:
-    build: ./apps/notification-service
+    build: ./notification-service
     container_name: notification-service
     image: hotel-platform/notification-service
     environment:
@@ -149,7 +149,7 @@ services:
   # API GATEWAY
   # ==============================
   api-gateway:
-    build: ./apps/api-gateway
+    build: ./api-gateway
     container_name: api-gateway
     image: hotel-platform/api-gateway
     ports:
